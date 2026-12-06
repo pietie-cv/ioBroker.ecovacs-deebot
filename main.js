@@ -26,7 +26,10 @@ const EcoVacsAPI = ecovacsDeebot.EcoVacsAPI;
 // Device-verification error types (login response codes 1013 / 1012). Also
 // exposed as static props on EcoVacsAPI; captured here for instanceof checks.
 // (Cast: the library's shipped type defs don't declare these runtime exports.)
-const { DeviceVerificationRequired, InvalidVerificationCode } = /** @type {any} */ (ecovacsDeebot);
+const { DeviceVerificationRequired, InvalidVerificationCode, AccountSessionRejected } = /** @type {any} */ (ecovacsDeebot);
+// Ecovacs replaced its login (v1 user/login → 1013, sendEmailVerifyCode → 0003
+// since ~2026-11-28). Add the app's current login2 flow to the library.
+require('./lib/ecovacsLogin2').applyLogin2(EcoVacsAPI, /** @type {any} */ (ecovacsDeebot));
 const mapObjects = require('./lib/mapObjects');
 const eventHandlers = require('./lib/eventHandlers');
 const mapHelper = require('./lib/mapHelper');
@@ -142,6 +145,7 @@ class EcovacsDeebot extends utils.Adapter {
         // before connect() may need them (new installs / dev instances where the
         // io-package instanceObjects have not been (re)created yet).
         await this.ensureDeviceIdObject();
+        await this.ensureAccountSessionObject();
         await this.ensureVerificationObjects();
         this.setVerificationStatus('idle');
 
@@ -344,9 +348,155 @@ class EcovacsDeebot extends utils.Adapter {
     async authenticate({ email, password, countrycode, authDomain }) {
         const auth = await this.buildAuthParams({ password, countrycode, authDomain });
         const api = new EcoVacsAPI(auth.deviceId, auth.countryCode, auth.continent, auth.authDomainValue);
-        await api.connect(email, auth.passwordHash);
+        await this.loginToAccount(api, email, password);
         const devices = /** @type {Object[]} */ (await api.devices());
         return { api, devices, auth };
+    }
+
+    /**
+     * Logs the api in: first from the stored account session (no password
+     * login, so no new device verification), and only if Ecovacs rejects that
+     * session with the password. New sessions (password login, device
+     * verification, token-refresh fallback) are stored as they are announced.
+     * Sessions are only read and stored for the configured account, so a
+     * device discovery with other credentials in the admin cannot replace it.
+     * @param {Object} api - an EcovacsAPI instance
+     * @param {string} email - account ID
+     * @param {string} password - the plain password
+     * @returns {Promise<void>}
+     */
+    async loginToAccount(api, email, password) {
+        const useSession = !!email && email === this.config.email && typeof api.restoreAccountSession === 'function';
+        if (typeof api.setLogin2Password === 'function') {
+            api.setLogin2Password(password);
+        }
+        if (!useSession) {
+            await this.loginWithPassword(api, email, password);
+            return;
+        }
+        if (typeof api.on === 'function') {
+            api.on('accountSessionUpdated', (session) => {
+                this.saveAccountSession(email, session).catch((e) => {
+                    this.log.warn('Could not store account session: ' + (e && e.message ? e.message : e));
+                });
+            });
+        }
+        const saved = await this.loadAccountSession(email);
+        if (saved) {
+            try {
+                await api.restoreAccountSession(saved);
+                this.log.info('Logged in with the stored account session');
+                return;
+            } catch (e) {
+                if (!AccountSessionRejected || !(e instanceof AccountSessionRejected)) {
+                    throw e;
+                }
+                this.log.info('Stored account session is no longer valid - logging in with password');
+                await this.clearAccountSession();
+            }
+        }
+        await this.loginWithPassword(api, email, password);
+    }
+
+    /**
+     * Creates the info.accountSession state that keeps the Ecovacs account
+     * session (encrypted with the system secret) across restarts.
+     */
+    async ensureAccountSessionObject() {
+        try {
+            await this.setObjectNotExistsAsync('info.accountSession', {
+                type: 'state',
+                common: {
+                    name: 'Stored Ecovacs account session (encrypted)',
+                    type: 'string',
+                    role: 'text',
+                    read: true,
+                    write: false,
+                    def: ''
+                },
+                native: {}
+            });
+        } catch (e) {
+            this.log.debug('Could not create info.accountSession object: ' + (e && e.message ? e.message : e));
+        }
+    }
+
+    /**
+     * Whether sessions can be stored: the access token is as sensitive as the
+     * password, so it is never stored without encryption.
+     * @returns {boolean}
+     */
+    canStoreAccountSession() {
+        return typeof this.encrypt === 'function' && typeof this.decrypt === 'function';
+    }
+
+    /**
+     * Account fingerprint, so a session is not reused after the e-mail changed.
+     * @param {string} email
+     * @returns {string}
+     */
+    accountFingerprint(email) {
+        return EcoVacsAPI.md5(String(email).trim().toLowerCase());
+    }
+
+    /**
+     * @param {string} email - the account the session must belong to
+     * @returns {Promise<Object|null>} the stored session, or null
+     */
+    async loadAccountSession(email) {
+        if (!this.canStoreAccountSession()) {
+            return null;
+        }
+        try {
+            const st = await this.getStateAsync('info.accountSession');
+            if (!st || typeof st.val !== 'string' || st.val === '') {
+                return null;
+            }
+            const stored = JSON.parse(this.decrypt(st.val));
+            if (!stored || stored.account !== this.accountFingerprint(email) || !stored.session) {
+                return null;
+            }
+            return stored.session;
+        } catch (e) {
+            this.log.debug('Ignoring unreadable stored account session: ' + (e && e.message ? e.message : e));
+            return null;
+        }
+    }
+
+    /**
+     * @param {string} email - the account the session belongs to
+     * @param {Object} session - from the accountSessionUpdated event
+     */
+    async saveAccountSession(email, session) {
+        if (!session || !this.canStoreAccountSession()) {
+            return;
+        }
+        const value = this.encrypt(JSON.stringify({ account: this.accountFingerprint(email), session }));
+        await this.setStateAsync('info.accountSession', { val: value, ack: true });
+        this.log.debug('Stored account session');
+    }
+
+    async clearAccountSession() {
+        try {
+            await this.setStateAsync('info.accountSession', { val: '', ack: true });
+        } catch (e) {
+            this.log.debug('Could not clear stored account session: ' + (e && e.message ? e.message : e));
+        }
+    }
+
+    /**
+     * Password login. Uses the Ecovacs app's login2 flow (see lib/ecovacsLogin2.js)
+     * and falls back to the library's legacy MD5 login where that is unavailable.
+     * @param {Object} api - an EcovacsAPI instance
+     * @param {string} email - account ID
+     * @param {string} password - the plain password
+     * @returns {Promise<string>}
+     */
+    loginWithPassword(api, email, password) {
+        if (typeof api.connectWithPassword === 'function') {
+            return api.connectWithPassword(email, password);
+        }
+        return api.connect(email, EcoVacsAPI.md5(password));
     }
 
     async loginAndFetchDevices(credentials) {
@@ -617,7 +767,7 @@ class EcovacsDeebot extends utils.Adapter {
             // requestDeviceVerificationCode() / verifyDevice().
             this.api = api;
             try {
-                await api.connect(this.config.email, auth.passwordHash);
+                await this.loginToAccount(api, this.config.email, this.password);
             } catch (e) {
                 if (e instanceof DeviceVerificationRequired) {
                     // Not a hard failure: Ecovacs wants an e-mailed code for this

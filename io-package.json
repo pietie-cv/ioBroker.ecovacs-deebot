@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "ecovacs-deebot",
-    "version": "2.0.7",
+    "version": "2.0.8",
     "news": {
       "2.0.6": {
         "en": "BREAKING CHANGE: The adapter now manages ALL devices from your account in a single instance. Please delete all adapter instances except one before updating. The deviceNumber setting has been removed.",
@@ -204,6 +204,19 @@
       "common": {
         "role": "text",
         "name": "Persisted client device ID (for Ecovacs device verification)",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "info.accountSession",
+      "type": "state",
+      "common": {
+        "role": "text",
+        "name": "Stored Ecovacs account session (encrypted)",
         "type": "string",
         "read": true,
         "write": false,
