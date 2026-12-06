@@ -3,6 +3,19 @@
     "name": "ecovacs-deebot",
     "version": "2.0.8",
     "news": {
+      "2.0.8": {
+        "en": "Fixed login (error 0003 \"Parameter error\") after Ecovacs changed its login procedure. A verification code may be requested by e-mail once. The login session is now stored, so a restart no longer needs a new login.",
+        "de": "Login korrigiert (Fehler 0003 \"Parameter error\"), nachdem Ecovacs das Login-Verfahren geändert hat. Einmalig kann ein Bestätigungscode per E-Mail angefordert werden. Die Login-Sitzung wird jetzt gespeichert, sodass nach einem Neustart keine neue Anmeldung mehr nötig ist.",
+        "ru": "Исправлен вход (ошибка 0003 \"Parameter error\") после изменения процедуры входа Ecovacs. Однократно может потребоваться код подтверждения по электронной почте. Сеанс входа теперь сохраняется, поэтому после перезапуска повторный вход не нужен.",
+        "pt": "Corrigido o login (erro 0003 \"Parameter error\") após a Ecovacs alterar o seu procedimento de login. Pode ser pedido uma vez um código de verificação por e-mail. A sessão de login é agora guardada, pelo que um reinício já não exige um novo login.",
+        "nl": "Inloggen hersteld (fout 0003 \"Parameter error\") nadat Ecovacs de inlogprocedure heeft gewijzigd. Er kan eenmalig een verificatiecode per e-mail worden gevraagd. De inlogsessie wordt nu bewaard, zodat na een herstart niet opnieuw ingelogd hoeft te worden.",
+        "fr": "Connexion corrigée (erreur 0003 \"Parameter error\") après la modification de la procédure de connexion par Ecovacs. Un code de vérification peut être demandé une fois par e-mail. La session de connexion est désormais conservée : un redémarrage ne nécessite plus de nouvelle connexion.",
+        "it": "Corretto l'accesso (errore 0003 \"Parameter error\") dopo che Ecovacs ha modificato la procedura di login. Potrebbe essere richiesto una volta un codice di verifica via e-mail. La sessione di accesso viene ora salvata, quindi dopo un riavvio non serve un nuovo login.",
+        "es": "Corregido el inicio de sesión (error 0003 \"Parameter error\") tras el cambio del procedimiento de inicio de sesión de Ecovacs. Puede solicitarse una vez un código de verificación por correo electrónico. La sesión ahora se guarda, por lo que un reinicio ya no requiere iniciar sesión de nuevo.",
+        "pl": "Naprawiono logowanie (błąd 0003 \"Parameter error\") po zmianie procedury logowania przez Ecovacs. Jednorazowo może zostać wysłany kod weryfikacyjny e-mailem. Sesja logowania jest teraz zapisywana, więc po ponownym uruchomieniu nie trzeba logować się ponownie.",
+        "uk": "Виправлено вхід (помилка 0003 \"Parameter error\") після зміни процедури входу Ecovacs. Одноразово може знадобитися код підтвердження електронною поштою. Сеанс входу тепер зберігається, тому після перезапуску повторний вхід не потрібен.",
+        "zh-cn": "修复了 Ecovacs 更改登录流程后出现的登录错误（错误 0003 \"Parameter error\"）。可能需要通过电子邮件进行一次验证码验证。登录会话现在会被保存，重启后无需重新登录。"
+      },
       "2.0.6": {
         "en": "BREAKING CHANGE: The adapter now manages ALL devices from your account in a single instance. Please delete all adapter instances except one before updating. The deviceNumber setting has been removed.",
         "de": "BREAKING CHANGE: Der Adapter verwaltet nun ALLE Geräte Ihres Kontos in einer einzigen Instanz. Bitte löschen Sie vor dem Update alle Adapter-Instanzen bis auf eine. Die Einstellung Gerätenummer wurde entfernt.",
