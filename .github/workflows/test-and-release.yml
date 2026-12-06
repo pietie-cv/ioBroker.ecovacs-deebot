@@ -67,6 +67,9 @@ jobs:
 
     runs-on: ubuntu-latest
 
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+
     # Write permissions are required to create Github releases
     permissions:
       contents: write
@@ -80,12 +83,21 @@ jobs:
       - name: Install Dependencies
         run: npm ci
       - name: Build project for release
-        run: npm run build
+        run: npm run build --if-present
+      # Only where an npm token is configured (not in forks, which do not
+      # own the npm package)
       - name: Publish package to npm
+        if: env.NPM_TOKEN != ''
         run: |
-          npm config set //registry.npmjs.org/:_authToken=${{ secrets.NPM_TOKEN }}
+          npm config set //registry.npmjs.org/:_authToken="$NPM_TOKEN"
           npm publish
       - name: Create GitHub Release
-        uses: release-drafter/release-drafter@v5
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          # Release notes: the English news entry of this version in io-package.json
+          node -e 'const n = require("./io-package.json").common.news[process.argv[1]]; process.stdout.write(n && n.en ? n.en : "")' "$VERSION" > release-notes.md
+          PRERELEASE=""
+          case "$VERSION" in *-*) PRERELEASE="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file release-notes.md $PRERELEASE
